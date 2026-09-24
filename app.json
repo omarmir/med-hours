@@ -12,6 +12,13 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.medhours.app",
+      "versionCode": 1,
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E7F4EE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

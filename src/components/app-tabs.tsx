@@ -47,6 +47,7 @@ export default function AppTabs() {
           ),
         }}
       />
+      <Tabs.Screen name="privacy" options={{ href: null }} />
     </Tabs>
   );
 }

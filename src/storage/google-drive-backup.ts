@@ -22,10 +22,10 @@ export type DriveBackupClient = {
   connect: () => Promise<GoogleDriveUser | null>;
   signOut: () => Promise<void>;
   getCurrentUser: () => Promise<GoogleDriveUser | null>;
-  uploadSnapshot: (snapshot: BackupSnapshot) => Promise<DriveBackupFile>;
-  listBackupFiles: () => Promise<DriveBackupFile[]>;
+  uploadSnapshot: (snapshot: BackupSnapshot, expectedAccountEmail: string) => Promise<DriveBackupFile>;
+  listBackupFiles: (expectedAccountEmail?: string) => Promise<DriveBackupFile[]>;
   downloadSnapshot: (fileId: string) => Promise<BackupSnapshot>;
-  deleteBackupFile: (fileId: string) => Promise<void>;
+  deleteBackupFile: (fileId: string, expectedAccountEmail?: string) => Promise<void>;
 };
 
 type GoogleSignInModule = typeof import('@react-native-google-signin/google-signin');
@@ -146,8 +146,8 @@ export class GoogleDriveBackupClient implements DriveBackupClient {
     return response.type === 'success' ? normalizeUser(response) : null;
   }
 
-  async uploadSnapshot(snapshot: BackupSnapshot) {
-    const accessToken = await this.getAccessToken();
+  async uploadSnapshot(snapshot: BackupSnapshot, expectedAccountEmail: string) {
+    const accessToken = await this.getAccessToken(expectedAccountEmail);
     const boundary = `med-hours-${Date.now()}`;
     const metadata = {
       name: backupFileName(new Date(snapshot.exportedAt)),
@@ -181,8 +181,8 @@ export class GoogleDriveBackupClient implements DriveBackupClient {
     return JSON.parse(text) as DriveBackupFile;
   }
 
-  async listBackupFiles() {
-    const accessToken = await this.getAccessToken();
+  async listBackupFiles(expectedAccountEmail?: string) {
+    const accessToken = await this.getAccessToken(expectedAccountEmail);
     const params = new URLSearchParams({
       spaces: 'appDataFolder',
       q: "name contains 'med-hours-backup-' and trashed = false",
@@ -210,8 +210,8 @@ export class GoogleDriveBackupClient implements DriveBackupClient {
     return parseBackupSnapshot(await readDriveResponse(response));
   }
 
-  async deleteBackupFile(fileId: string) {
-    const accessToken = await this.getAccessToken();
+  async deleteBackupFile(fileId: string, expectedAccountEmail?: string) {
+    const accessToken = await this.getAccessToken(expectedAccountEmail);
     const response = await fetch(`${DRIVE_FILES_URL}/${encodeURIComponent(fileId)}`, {
       method: 'DELETE',
       headers: {
@@ -221,7 +221,7 @@ export class GoogleDriveBackupClient implements DriveBackupClient {
     await readDriveResponse(response);
   }
 
-  private async getAccessToken() {
+  private async getAccessToken(expectedAccountEmail?: string) {
     await configureGoogleSignIn();
     const { GoogleSignin } = await getGoogleSignInModule();
 
@@ -230,10 +230,19 @@ export class GoogleDriveBackupClient implements DriveBackupClient {
     }
 
     if (!GoogleSignin.getCurrentUser()) {
-      await this.connect();
+      throw new Error('Google Drive connection expired. Reconnect from the Backup screen.');
+    }
+
+    const currentEmail = normalizeUser(GoogleSignin.getCurrentUser())?.email?.toLowerCase();
+    if (expectedAccountEmail && currentEmail !== expectedAccountEmail.toLowerCase()) {
+      throw new Error('Google Drive account changed. Reconnect from the Backup screen.');
     }
 
     const tokens = await GoogleSignin.getTokens();
+    const tokenAccountEmail = normalizeUser(GoogleSignin.getCurrentUser())?.email?.toLowerCase();
+    if (expectedAccountEmail && tokenAccountEmail !== expectedAccountEmail.toLowerCase()) {
+      throw new Error('Google Drive account changed. Reconnect from the Backup screen.');
+    }
     return tokens.accessToken;
   }
 }

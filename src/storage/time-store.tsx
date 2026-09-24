@@ -131,22 +131,36 @@ export function TimeStoreProvider({ children }: PropsWithChildren) {
   }, [refresh]);
 
   const runMutation = useCallback(
-    async (mutation: (repo: TimeRepository) => Promise<void>, queueBackup = false) => {
+    async (mutation: (repo: TimeRepository) => Promise<void>, queueBackup = false, reportFailure = false) => {
       if (!repository) {
         setError('Database is still starting.');
+        if (reportFailure) {
+          throw new Error('Database is still starting.');
+        }
         return;
       }
 
       setIsBusy(true);
       setError(null);
       try {
-        await mutation(repository);
-        await refresh();
+        try {
+          await mutation(repository);
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'The time entry could not be saved.');
+          if (reportFailure) {
+            throw err;
+          }
+          return;
+        }
+
         if (queueBackup) {
           backupManagerRef.current?.queueAutoBackup();
         }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'The time entry could not be saved.');
+        try {
+          await refresh();
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Saved, but time entries could not be reloaded.');
+        }
       } finally {
         setIsBusy(false);
       }
@@ -197,14 +211,14 @@ export function TimeStoreProvider({ children }: PropsWithChildren) {
           await manager.restore(preview);
           await refresh();
         }),
-      addManualBlock: (block) => runMutation((repo) => repo.addManualBlock(block), true),
+      addManualBlock: (block) => runMutation((repo) => repo.addManualBlock(block), true, true),
       updateBlock: (id, block) =>
-        runMutation((repo) => repo.updateBlock(id, block), true),
-      deleteBlock: (id) => runMutation((repo) => repo.deleteBlock(id), true),
+        runMutation((repo) => repo.updateBlock(id, block), true, true),
+      deleteBlock: (id) => runMutation((repo) => repo.deleteBlock(id), true, true),
       startTimer: () => runMutation((repo) => repo.startTimer()),
       pauseTimer: () => runMutation((repo) => repo.pauseTimer()),
       resumeTimer: () => runMutation((repo) => repo.resumeTimer()),
-      stopTimer: (blockType = 'direct') => runMutation((repo) => repo.stopTimer(blockType), true),
+      stopTimer: (blockType = 'direct') => runMutation((repo) => repo.stopTimer(blockType), true, true),
       cancelTimer: () => runMutation((repo) => repo.cancelTimer()),
     }),
     [

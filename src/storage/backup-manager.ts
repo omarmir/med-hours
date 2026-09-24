@@ -15,7 +15,9 @@ export type BackupRepository = {
   getDatabaseUserVersion: () => Promise<number>;
   getBackupState: () => Promise<BackupState>;
   updateBackupState: (state: Partial<Omit<BackupState, 'updatedAt'>>) => Promise<void>;
-  replaceBlocksFromBackup: (blocks: BackupSnapshot['blocks'], fingerprint: string) => Promise<void>;
+  replaceBlocksFromBackup: (
+    blocks: BackupSnapshot['blocks'], fingerprint: string, accountEmail: string,
+  ) => Promise<void>;
 };
 
 export type BackupRuntimeStatus =
@@ -67,6 +69,7 @@ export class BackupManager {
   private backupState: BackupState | null = null;
   private files: DriveBackupFile[] = [];
   private isConnected = false;
+  private autoBackupAllowed = false;
   private userEmail: string | null = null;
   private userName: string | null = null;
   private error: string | null = null;
@@ -81,6 +84,7 @@ export class BackupManager {
 
   async initialize() {
     this.backupState = await this.repository.getBackupState();
+    let filesLoaded = false;
 
     try {
       const user = await this.client.getCurrentUser();
@@ -89,7 +93,8 @@ export class BackupManager {
       this.userName = user?.name ?? null;
 
       if (user) {
-        await this.refreshFiles();
+        await this.refreshFiles(false);
+        filesLoaded = true;
       }
     } catch (error) {
       this.error = error instanceof Error ? error.message : 'Google Drive status could not be loaded.';
@@ -98,34 +103,48 @@ export class BackupManager {
     this.status = this.backupState?.status ?? 'idle';
     this.emit();
 
-    if (this.backupState?.status === 'error' && this.isConnected) {
-      this.queueAutoBackup();
+    if (this.isConnected && filesLoaded) {
+      await this.authorizeAutomaticBackups();
+      await this.scheduleIfNeeded();
+      this.emit();
+    }
+    if (this.status === 'uploading') {
+      this.status = 'idle';
+      await this.repository.updateBackupState({ status: 'idle' });
+      this.backupState = await this.repository.getBackupState();
+      this.emit();
     }
   }
 
   async connect() {
+    this.cancelTimer();
+    this.autoBackupAllowed = false;
     const user = await this.client.connect();
     this.isConnected = Boolean(user);
     this.userEmail = user?.email ?? null;
     this.userName = user?.name ?? null;
     this.error = null;
-    await this.refreshFiles();
+    await this.refreshFiles(false);
+    await this.authorizeAutomaticBackups();
     this.emit();
+    await this.scheduleIfNeeded();
   }
 
   async signOut() {
     this.cancelTimer();
     await this.client.signOut();
     this.isConnected = false;
+    this.autoBackupAllowed = false;
     this.userEmail = null;
     this.userName = null;
     this.files = [];
-    this.status = this.backupState?.status ?? 'idle';
+    this.status = 'idle';
+    this.error = null;
     this.emit();
   }
 
   queueAutoBackup() {
-    if (!this.isConnected) {
+    if (!this.isConnected || !this.autoBackupAllowed) {
       return;
     }
 
@@ -145,11 +164,16 @@ export class BackupManager {
   }
 
   async backupNow() {
+    if (!this.isConnected || !this.userEmail) {
+      throw new Error('Connect Google Drive before backing up.');
+    }
+    await this.assertCurrentAccount();
+    this.autoBackupAllowed = true;
     this.cancelTimer();
     await this.uploadLatest();
   }
 
-  async refreshFiles() {
+  async refreshFiles(reconcile = true) {
     if (!this.isConnected) {
       this.files = [];
       this.emit();
@@ -157,6 +181,11 @@ export class BackupManager {
     }
 
     this.files = await this.client.listBackupFiles();
+    this.error = null;
+    if (reconcile) {
+      await this.authorizeAutomaticBackups();
+      await this.scheduleIfNeeded();
+    }
     this.emit();
   }
 
@@ -170,11 +199,19 @@ export class BackupManager {
   }
 
   async restore(preview: BackupRestorePreview) {
-    await this.repository.replaceBlocksFromBackup(preview.snapshot.blocks, preview.fingerprint);
+    if (!this.isConnected || !this.userEmail) {
+      throw new Error('Connect Google Drive before restoring.');
+    }
+    const accountEmail = await this.assertCurrentAccount();
+    await this.repository.replaceBlocksFromBackup(
+      preview.snapshot.blocks, preview.fingerprint, accountEmail,
+    );
     this.backupState = await this.repository.getBackupState();
+    this.autoBackupAllowed = true;
     this.status = 'restored';
     this.error = null;
     this.emit();
+    this.queueAutoBackup();
   }
 
   getSnapshot(): BackupStatusSnapshot {
@@ -193,7 +230,55 @@ export class BackupManager {
     this.cancelTimer();
   }
 
+  private async authorizeAutomaticBackups() {
+    const email = this.userEmail?.toLowerCase();
+    if (!email) {
+      this.autoBackupAllowed = false;
+      return;
+    }
+
+    if (this.backupState?.accountEmail === email) {
+      this.autoBackupAllowed = true;
+      return;
+    }
+
+    const savedFileIsHere = Boolean(this.backupState?.lastSuccessfulFileId &&
+      this.files.some((file) => file.id === this.backupState?.lastSuccessfulFileId));
+    if (!this.backupState?.accountEmail && savedFileIsHere) {
+      await this.repository.updateBackupState({ accountEmail: email });
+      this.backupState = await this.repository.getBackupState();
+      this.autoBackupAllowed = true;
+      return;
+    }
+
+    this.autoBackupAllowed = !this.backupState?.accountEmail &&
+      !this.backupState?.lastSuccessfulFingerprint && this.files.length === 0;
+  }
+
+  private async scheduleIfNeeded() {
+    if (!this.autoBackupAllowed) {
+      return;
+    }
+    const snapshot = await this.createSnapshot();
+    if (this.files.length === 0 ||
+        fingerprintBackupSnapshot(snapshot) !== this.backupState?.lastSuccessfulFingerprint ||
+        !this.files.some((file) => file.id === this.backupState?.lastSuccessfulFileId)) {
+      this.queueAutoBackup();
+    }
+  }
+
+  private async assertCurrentAccount() {
+    const currentUser = await this.client.getCurrentUser();
+    if (!currentUser?.email || currentUser.email.toLowerCase() !== this.userEmail?.toLowerCase()) {
+      throw new Error('Google Drive account changed. Reconnect from the Backup screen.');
+    }
+    return currentUser.email.toLowerCase();
+  }
+
   private async uploadLatest() {
+    if (!this.isConnected || !this.autoBackupAllowed) {
+      return;
+    }
     if (this.uploading) {
       this.pendingAfterUpload = true;
       return;
@@ -212,10 +297,14 @@ export class BackupManager {
     this.emit();
 
     try {
+      const accountEmail = await this.assertCurrentAccount();
       const snapshot = await this.createSnapshot();
       const fingerprint = fingerprintBackupSnapshot(snapshot);
 
-      if (fingerprint === this.backupState?.lastSuccessfulFingerprint) {
+      if (
+        fingerprint === this.backupState?.lastSuccessfulFingerprint &&
+        this.files.some((file) => file.id === this.backupState?.lastSuccessfulFileId)
+      ) {
         this.status = 'success';
         await this.repository.updateBackupState({
           status: 'success',
@@ -225,9 +314,10 @@ export class BackupManager {
         return;
       }
 
-      const uploadedFile = await this.client.uploadSnapshot(snapshot);
+      const uploadedFile = await this.client.uploadSnapshot(snapshot, accountEmail);
       await this.repository.updateBackupState({
         status: 'success',
+        accountEmail,
         lastSuccessfulFingerprint: fingerprint,
         lastSuccessfulAt: snapshot.exportedAt,
         lastSuccessfulFileId: uploadedFile.id,
@@ -236,9 +326,8 @@ export class BackupManager {
       });
       this.backupState = await this.repository.getBackupState();
       this.status = 'success';
-      this.files = await this.client.listBackupFiles();
-      await this.pruneOldBackups(this.files);
-      this.files = await this.client.listBackupFiles();
+      this.files = await this.client.listBackupFiles(accountEmail);
+      this.files = await this.pruneOldBackups(this.files, accountEmail);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Backup failed.';
       this.status = 'error';
@@ -269,7 +358,7 @@ export class BackupManager {
     });
   }
 
-  private async pruneOldBackups(files: DriveBackupFile[]) {
+  private async pruneOldBackups(files: DriveBackupFile[], accountEmail: string) {
     const sortedFiles = [...files].sort((first, second) =>
       (second.createdTime ?? second.modifiedTime ?? '').localeCompare(
         first.createdTime ?? first.modifiedTime ?? '',
@@ -278,8 +367,10 @@ export class BackupManager {
     const extraFiles = sortedFiles.slice(MAX_BACKUP_FILES);
 
     for (const file of extraFiles) {
-      await this.client.deleteBackupFile(file.id);
+      await this.client.deleteBackupFile(file.id, accountEmail);
     }
+
+    return sortedFiles.slice(0, MAX_BACKUP_FILES);
   }
 
   private cancelTimer() {

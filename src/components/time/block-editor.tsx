@@ -90,8 +90,12 @@ export function BlockEditor({
       return;
     }
 
-    await onDelete(block.id);
-    onDismiss();
+    try {
+      await onDelete(block.id);
+      onDismiss();
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Time block could not be deleted.');
+    }
   };
 
   return (

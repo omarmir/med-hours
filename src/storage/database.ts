@@ -39,6 +39,7 @@ type TimerPauseRow = {
 type BackupStateRow = {
   id: number;
   status: BackupState['status'];
+  account_email: string | null;
   last_successful_fingerprint: string | null;
   last_successful_at: string | null;
   last_successful_file_id: string | null;
@@ -49,6 +50,7 @@ type BackupStateRow = {
 
 export type BackupState = {
   status: 'idle' | 'uploading' | 'success' | 'error' | 'restored';
+  accountEmail: string | null;
   lastSuccessfulFingerprint: string | null;
   lastSuccessfulAt: string | null;
   lastSuccessfulFileId: string | null;
@@ -97,6 +99,7 @@ function mapBackupState(row: BackupStateRow | null): BackupState {
   if (!row) {
     return {
       status: 'idle',
+      accountEmail: null,
       lastSuccessfulFingerprint: null,
       lastSuccessfulAt: null,
       lastSuccessfulFileId: null,
@@ -108,6 +111,7 @@ function mapBackupState(row: BackupStateRow | null): BackupState {
 
   return {
     status: row.status,
+    accountEmail: row.account_email,
     lastSuccessfulFingerprint: row.last_successful_fingerprint,
     lastSuccessfulAt: row.last_successful_at,
     lastSuccessfulFileId: row.last_successful_file_id,
@@ -148,6 +152,7 @@ export async function openMedHoursDatabase() {
     CREATE TABLE IF NOT EXISTS backup_state (
       id INTEGER PRIMARY KEY CHECK(id = 1),
       status TEXT NOT NULL CHECK(status IN ('idle', 'uploading', 'success', 'error', 'restored')),
+      account_email TEXT,
       last_successful_fingerprint TEXT,
       last_successful_at TEXT,
       last_successful_file_id TEXT,
@@ -169,9 +174,14 @@ export async function openMedHoursDatabase() {
     await db.execAsync(`ALTER TABLE active_timer ADD COLUMN paused_at TEXT;`);
   }
 
+  const backupStateColumns = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(backup_state)`);
+  if (!backupStateColumns.some((column) => column.name === 'account_email')) {
+    await db.execAsync(`ALTER TABLE backup_state ADD COLUMN account_email TEXT;`);
+  }
+
   await db.execAsync(`
     DROP TABLE IF EXISTS indirect_blocks;
-    PRAGMA user_version = 5;
+    PRAGMA user_version = 6;
   `);
 
   return db;
@@ -212,6 +222,7 @@ export class TimeRepository {
         INSERT INTO backup_state (
           id,
           status,
+          account_email,
           last_successful_fingerprint,
           last_successful_at,
           last_successful_file_id,
@@ -219,9 +230,10 @@ export class TimeRepository {
           last_error,
           updated_at
         )
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           status = excluded.status,
+          account_email = excluded.account_email,
           last_successful_fingerprint = excluded.last_successful_fingerprint,
           last_successful_at = excluded.last_successful_at,
           last_successful_file_id = excluded.last_successful_file_id,
@@ -230,6 +242,7 @@ export class TimeRepository {
           updated_at = excluded.updated_at
       `,
       next.status,
+      next.accountEmail,
       next.lastSuccessfulFingerprint,
       next.lastSuccessfulAt,
       next.lastSuccessfulFileId,
@@ -396,7 +409,7 @@ export class TimeRepository {
     await this.db.runAsync(`DELETE FROM time_blocks WHERE id = ?`, id);
   }
 
-  async replaceBlocksFromBackup(blocks: BackupBlock[], fingerprint: string) {
+  async replaceBlocksFromBackup(blocks: BackupBlock[], fingerprint: string, accountEmail: string) {
     const restoredAt = new Date().toISOString();
 
     await this.db.withTransactionAsync(async () => {
@@ -410,6 +423,7 @@ export class TimeRepository {
 
       await this.writeBackupStateInCurrentTransaction({
         status: 'restored',
+        accountEmail,
         lastSuccessfulFingerprint: fingerprint,
         lastSuccessfulAt: restoredAt,
         lastSuccessfulFileId: null,
@@ -482,6 +496,7 @@ export class TimeRepository {
         INSERT INTO backup_state (
           id,
           status,
+          account_email,
           last_successful_fingerprint,
           last_successful_at,
           last_successful_file_id,
@@ -489,9 +504,10 @@ export class TimeRepository {
           last_error,
           updated_at
         )
-        VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           status = excluded.status,
+          account_email = excluded.account_email,
           last_successful_fingerprint = excluded.last_successful_fingerprint,
           last_successful_at = excluded.last_successful_at,
           last_successful_file_id = excluded.last_successful_file_id,
@@ -500,6 +516,7 @@ export class TimeRepository {
           updated_at = excluded.updated_at
       `,
       state.status,
+      state.accountEmail,
       state.lastSuccessfulFingerprint,
       state.lastSuccessfulAt,
       state.lastSuccessfulFileId,

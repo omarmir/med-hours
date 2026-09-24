@@ -2,13 +2,11 @@
 
 Med Hours is an Android time-tracking app for recording direct and indirect work blocks. It is built with Expo, React Native, TypeScript, Expo Router, React Native Paper, and local SQLite persistence.
 
+For Google Drive setup and Play release steps, see [PLAY_RELEASE.md](PLAY_RELEASE.md). The app's [privacy policy](PRIVACY.md) is also available from its Backup screen.
+
 ## APK
 
-A release APK is included in this repository because it is under GitHub's 100 MB file limit:
-
-- [Download the APK](apk/med-hours-1.0.0.apk)
-
-The APK is intended for local Android installation and testing.
+The [older test APK](apk/med-hours-1.0.0.apk) predates the current backup and privacy changes. Build a fresh APK for device testing. Google Play requires the production app bundle profile described in [PLAY_RELEASE.md](PLAY_RELEASE.md).
 
 ## Features
 
@@ -58,14 +56,4 @@ This project has an EAS profile for APK builds:
 pnpm build:android:apk
 ```
 
-For a local Gradle build after Expo prebuild has generated the native Android project:
-
-```bash
-cd android
-JAVA_HOME=/home/omar/.local/share/jdks/temurin-21 \
-ANDROID_HOME=/home/omar/Android/Sdk \
-PATH=/home/omar/.local/share/jdks/temurin-21/bin:/home/omar/Android/Sdk/platform-tools:/home/omar/Android/Sdk/build-tools/36.1.0:$PATH \
-./gradlew assembleRelease
-```
-
-The generated APK is copied into `apk/med-hours-1.0.0.apk` for repository download.
+The generated APK can be installed on a test device. Do not use the older committed APK to verify the current release.

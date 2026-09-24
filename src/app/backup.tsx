@@ -1,4 +1,5 @@
 import React from 'react';
+import { router } from 'expo-router';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -49,7 +50,23 @@ export default function BackupScreen() {
   } = useTimeStore();
 
   const latestBackup = backup.files[0];
-  const statusLabel = backup.error ?? backup.backupState?.lastError ?? backup.status;
+  const lastUploadedAt = backup.isConnected &&
+    backup.backupState?.accountEmail === backup.userEmail?.toLowerCase() &&
+    backup.files.some((file) => file.id === backup.backupState?.lastSuccessfulFileId)
+    ? backup.backupState?.lastSuccessfulAt : null;
+  const accountNeedsChoice = backup.isConnected && backup.status !== 'scheduled' &&
+    backup.status !== 'uploading' && (
+      (backup.backupState?.accountEmail &&
+        backup.backupState.accountEmail !== backup.userEmail?.toLowerCase()) ||
+      (backup.backupState?.lastSuccessfulFingerprint &&
+        !backup.files.some((file) => file.id === backup.backupState?.lastSuccessfulFileId)) ||
+      (backup.files.length > 0 && !backup.backupState?.lastSuccessfulFingerprint)
+    );
+  const statusLabel = !backup.isConnected ? 'Not connected' :
+    (backup.error ?? backup.backupState?.lastError ??
+      (accountNeedsChoice
+        ? backup.files.length > 0 ? 'Choose restore or Backup now' : 'Select Backup now'
+        : backup.status));
 
   const restoreFile = async (file: DriveBackupFile) => {
     const preview = await previewRestoreBackup(file);
@@ -138,7 +155,7 @@ export default function BackupScreen() {
               <View>
                 <Text variant="titleMedium">Backup status</Text>
                 <Text variant="bodyMedium" style={styles.muted}>
-                  Last uploaded {formatDateTime(backup.backupState?.lastSuccessfulAt)}
+                  Last uploaded {formatDateTime(lastUploadedAt)}
                 </Text>
               </View>
               {backup.status === 'uploading' || backup.status === 'scheduled' ? (
@@ -160,6 +177,12 @@ export default function BackupScreen() {
                 </Text>
               </View>
             </View>
+            {accountNeedsChoice ? (
+              <Text variant="bodySmall" style={styles.muted}>
+                This Drive account is not linked to this device&apos;s last successful backup. Review
+                existing versions, then select Backup now if you want to save this device here.
+              </Text>
+            ) : null}
             <View style={styles.actionRow}>
               <Button
                 icon="cloud-upload-outline"
@@ -244,6 +267,7 @@ export default function BackupScreen() {
             ))}
           </View>
         )}
+        <Button onPress={() => router.push('/privacy')}>Privacy policy</Button>
       </ScrollView>
 
       <Snackbar visible={Boolean(error)} onDismiss={clearError}>

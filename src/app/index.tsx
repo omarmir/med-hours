@@ -123,8 +123,12 @@ export default function TodayScreen() {
   };
 
   const handleStopTimer = async () => {
-    await stopTimer(timerStopType);
-    setStopTypeVisible(false);
+    try {
+      await stopTimer(timerStopType);
+      setStopTypeVisible(false);
+    } catch {
+      // The store shows the error and the timer remains available to retry.
+    }
   };
 
   return (
