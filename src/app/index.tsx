@@ -240,7 +240,7 @@ export default function TodayScreen() {
           <View>
             <Text variant="titleLarge">Blocks</Text>
             <Text variant="bodySmall" style={styles.muted}>
-              Recommended indirect: {recommendedIndirectUnits} units
+              Recommended indirect: {recommendedIndirectUnits} {recommendedIndirectUnits === 1 ? 'unit' : 'units'}
             </Text>
           </View>
           <Button icon="plus" mode="contained-tonal" onPress={() => openEditor()}>

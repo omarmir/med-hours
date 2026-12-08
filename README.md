@@ -1,59 +1,43 @@
+<img src="store/icon.png" alt="" width="96" align="right">
+
 # Med Hours
 
-Med Hours is an Android time-tracking app for recording direct and indirect work blocks. It is built with Expo, React Native, TypeScript, Expo Router, React Native Paper, and local SQLite persistence.
+An Android work log for direct and indirect hours. Start a timer or add a block by hand, then review your daily totals and monthly indirect-hours allowance.
 
-For Google Drive setup and Play release steps, see [PLAY_RELEASE.md](PLAY_RELEASE.md). The app's [privacy policy](PRIVACY.md) is also available from its Backup screen.
+[Privacy policy](https://omarmir.github.io/med-hours/privacy-policy.html) · [Google Play release guide](PLAY_RELEASE.md)
 
-## APK
+## Screenshots
 
-The [older test APK](apk/med-hours-1.0.0.apk) predates the current backup and privacy changes. Build a fresh APK for device testing. Google Play requires the production app bundle profile described in [PLAY_RELEASE.md](PLAY_RELEASE.md).
+| Today | Month | Backup |
+| --- | --- | --- |
+| <img src="store/today.png" width="240" alt="Today screen with direct and indirect work blocks and the work timer"> | <img src="store/month.png" width="240" alt="Month view with work totals and indirect allowance"> | <img src="store/backup.png" width="240" alt="Backup screen with the option to connect Google Drive"> |
 
-## Features
+The screenshots use sample work entries.
 
-- Track direct and indirect time blocks.
-- Start, pause, stop, and cancel the active timer.
-- Add, edit, and delete manual blocks.
-- Split stopped timers across midnight.
-- Prevent overlapping blocks on the same date and type.
-- Calculate daily direct units from total daily direct minutes.
-- Calculate recommended indirect capacity from raw direct minutes.
-- Show monthly direct and indirect summaries with cap status.
-- Store data locally with SQLite. No patient names, client identifiers, or clinical notes are stored.
+## What you can do
 
-## Development
+- Start, pause, and stop a timer. Med Hours splits blocks that run past midnight across the two dates.
+- Add or correct time blocks by hand. Med Hours checks for overlaps between blocks of the same type.
+- Review daily direct units, monthly totals, and how much indirect time remains within the app's calculated allowance.
+- Keep your work log on your device or connect Google Drive for automatic backup and manual restore.
 
-Install dependencies:
+The app stores your work log in SQLite and has no fields for patient identifiers or clinical notes.
 
-```bash
-pnpm install
-```
+## Run on Android
 
-Start the Expo development server:
+With Node.js, pnpm, and the Android SDK installed, run:
 
 ```bash
-pnpm start -- --host lan
+pnpm install --frozen-lockfile
+pnpm exec expo run:android
 ```
 
-Run on Android:
+Use an Android emulator or a connected device. The native build includes the SQLite and Google Sign-In modules. To enable Drive sign-in, register the build's Android signing certificate as described in the [release guide](PLAY_RELEASE.md).
 
-```bash
-pnpm android
-```
-
-Run checks:
+Run the project checks:
 
 ```bash
 pnpm typecheck
 pnpm lint
 pnpm test
 ```
-
-## Building An APK
-
-This project has an EAS profile for APK builds:
-
-```bash
-pnpm build:android:apk
-```
-
-The generated APK can be installed on a test device. Do not use the older committed APK to verify the current release.

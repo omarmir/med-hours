@@ -1,4 +1,5 @@
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
 import React from 'react';
 import { useColorScheme } from 'react-native';
 import { MD3DarkTheme, MD3LightTheme, PaperProvider } from 'react-native-paper';
@@ -37,6 +38,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
       <PaperProvider theme={isDark ? darkPaperTheme : lightPaperTheme}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <TimeStoreProvider>
           <AppTabs />
         </TimeStoreProvider>
