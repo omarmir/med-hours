@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Med Hours</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#126c52</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#f7faf7</item>
+        <item name="android:statusBarColor">#f7faf7</item>
+        <item name="android:navigationBarColor">#ffffff</item>
+    </style>
+    <style name="LaunchTheme" parent="AppTheme"/>
+</resources>

@@ -45,3 +45,11 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Native Android build outputs
+.gradle/
+**/build/
+/local.properties
+
+# Python test helpers
+__pycache__/
