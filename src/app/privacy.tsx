@@ -42,10 +42,10 @@ export default function PrivacyScreen() {
         </Text>
         <Text variant="titleMedium">Contact</Text>
         <Text variant="bodyMedium">
-          For privacy questions or deletion help, email omarmir@gmail.com. If data practices change,
+          For privacy questions or deletion help, email omarshirazmir@gmail.com. If data practices change,
           this policy will be updated before the change is released.
         </Text>
-        <Button onPress={() => void Linking.openURL('mailto:omarmir@gmail.com')}>
+        <Button onPress={() => void Linking.openURL('mailto:omarshirazmir@gmail.com')}>
           Email privacy contact
         </Button>
       </ScrollView>

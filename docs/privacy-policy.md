@@ -1,3 +1,8 @@
+---
+title: Med Hours Privacy Policy
+permalink: /privacy-policy.html
+---
+
 # Med Hours Privacy Policy
 
 Effective September 24, 2026.
@@ -10,6 +15,6 @@ The app does not use advertising or analytics SDKs. It does not sell your data. 
 
 You can edit or delete individual blocks in the app. Uninstalling the app removes its local data from the device. Signing out of Google Drive stops new uploads, although an upload already in progress may finish. Sign-out does not delete existing Drive snapshots. You can delete the app's hidden Drive data through your Google Drive connected-app settings. Google may retain data according to its own policies.
 
-For privacy questions or deletion help, email [omarmir@gmail.com](mailto:omarmir@gmail.com).
+For privacy questions or deletion help, email [omarshirazmir@gmail.com](mailto:omarshirazmir@gmail.com).
 
 If the app's data practices change, this policy will be updated before the change is released.
